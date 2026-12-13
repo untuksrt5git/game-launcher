@@ -390,3 +390,29 @@ fun MenuDialog(item: Item, vm: MainVm, onDismiss: () -> Unit) {
         }
     )
 }
+
+@Composable
+fun ScanBar(p: ScanProgress, modifier: Modifier = Modifier) {
+    val frac by animateFloatAsState(if (p.total > 1) (p.step + 0.5f) / p.total else 0f, label = "scan")
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier.fillMaxWidth(0.9f).widthIn(max = 380.dp).clip(shape).background(Panel)
+            .border(1.dp, Brush.linearGradient(listOf(Cyan, Magenta)), shape).padding(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("🔍", fontSize = 14.sp)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Memindai ${p.label}" + if (p.total > 1) "  (${p.step + 1}/${p.total})" else "",
+                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (p.files > 0 || p.games > 0) {
+            Text("${p.files} file diperiksa  •  ${p.games} game ditemukan", color = Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        val bar = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50))
+        if (p.total > 1) LinearProgressIndicator(progress = { frac }, modifier = bar, color = Lime, trackColor = Color(0x22FFFFFF))
+        else LinearProgressIndicator(modifier = bar, color = Lime, trackColor = Color(0x22FFFFFF))
+    }
+}

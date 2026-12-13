@@ -144,12 +144,18 @@ fun App(vm: MainVm, pickFolder: () -> Unit) {
                 }
             }
 
-            vm.status?.let { s ->
-                Box(
-                    Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)
-                        .clip(RoundedCornerShape(50)).background(Panel)
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                ) { Text(s, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            Column(
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                vm.scan?.let { ScanBar(it) }
+                vm.status?.let { st ->
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(Panel)
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) { Text(st, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                }
             }
 
             vm.launching?.let { LaunchOverlay(it, vm) }
@@ -401,7 +407,9 @@ fun PlatformScreen(
             }
         }
         Box(Modifier.weight(1f)) {
-            if (all.isEmpty()) {
+            if (all.isEmpty() && vm.scan != null) {
+                CenterMsg("🔍 Memindai folder ROM…")
+            } else if (all.isEmpty()) {
                 Column(Modifier.fillMaxSize().padding(16.dp)) {
                     Hint(
                         if (vm.cfg[pf.id]?.folder == null) "Folder ROM ${pf.name} belum dipilih."

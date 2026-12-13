@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class PfCfg(val folder: String? = null, val emu: String? = null, val core: String? = null)
+data class ScanProgress(val label: String, val files: Int, val games: Int, val step: Int, val total: Int)
 data class LaunchInfo(val title: String, val sub: String, val color: Long, val pkg: String?, val cover: String?)
 
 class MainVm(app: Application) : AndroidViewModel(app) {
@@ -34,6 +35,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     var loading by mutableStateOf(true); private set
     var launching by mutableStateOf<LaunchInfo?>(null); private set
     var status by mutableStateOf<String?>(null); private set
+    var scan by mutableStateOf<ScanProgress?>(null); private set
     var banner by mutableStateOf<String?>(null)
 
     var pickTarget: String = ROOT
@@ -55,26 +57,34 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         job?.cancel()
         job = viewModelScope.launch {
             busy = true
+            if (full) scan = ScanProgress("aplikasi & emulator", 0, 0, 0, 0)
             val (a, ic) = withContext(Dispatchers.IO) { scanApps(ctx, store.overrides()) }
             apps = a; icons = ic; loading = false
             lastScan = SystemClock.elapsedRealtime()
-            if (full) for (pf in Platforms.all) scanPlatform(pf)
+            if (full) {
+                val targets = Platforms.all.filter { cfg[it.id]?.folder != null }
+                targets.forEachIndexed { i, pf -> scanPlatform(pf, i, targets.size) }
+                scan = null
+            }
             busy = false
         }
     }
 
-    private suspend fun scanPlatform(pf: Platform) {
+    private suspend fun scanPlatform(pf: Platform, step: Int = 0, total: Int = 1) {
         val f = cfg[pf.id]?.folder
         if (f == null) { games = games - pf.id; return }
+        scan = ScanProgress(pf.name, 0, 0, step, total)
         val l = withContext(Dispatchers.IO) {
-            runCatching { scanGames(ctx, pf, Uri.parse(f)) }.getOrDefault(emptyList())
+            runCatching {
+                scanGames(ctx, pf, Uri.parse(f)) { files, roms -> scan = ScanProgress(pf.name, files, roms, step, total) }
+            }.getOrDefault(emptyList())
         }
         games = games + (pf.id to l)
     }
 
     fun rescan(pfId: String) {
         val pf = Platforms.byId[pfId] ?: return
-        viewModelScope.launch { scanPlatform(pf) }
+        viewModelScope.launch { scanPlatform(pf); scan = null }
     }
 
     fun onResume() {
@@ -107,14 +117,18 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     private fun setRoot(uri: Uri) {
         viewModelScope.launch {
+            scan = ScanProgress("folder platform", 0, 0, 0, 0)
             val found = withContext(Dispatchers.IO) { mapRoot(ctx, uri) }
             if (found.isEmpty()) {
+                scan = null
                 toast("Tidak ada subfolder platform (mis. psp, ps2, gba). Atur folder tiap platform lewat ⚙️.")
                 return@launch
             }
             found.forEach { (id, u) -> setCfg(id) { it.copy(folder = u) } }
             toast("${found.size} platform ditemukan")
-            for (pf in Platforms.all) if (pf.id in found) scanPlatform(pf)
+            val targets = Platforms.all.filter { it.id in found }
+            targets.forEachIndexed { i, pf -> scanPlatform(pf, i, targets.size) }
+            scan = null
         }
     }
 
@@ -147,6 +161,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             status = null
             toast(if (ok > 0) "$ok cover berhasil diunduh" else "Tidak ada cover ditemukan. Pastikan internet aktif & nama file ROM standar (No-Intro).")
             scanPlatform(pf)
+            scan = null
         }
     }
 

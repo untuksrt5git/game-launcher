@@ -165,7 +165,7 @@ fun scanApps(ctx: Context, overrides: Map<String, String>): Pair<List<AppItem>, 
 private val IMG_EXT = setOf("png", "jpg", "jpeg", "webp")
 
 /** Pindai folder ROM satu platform. Cover diambil dari gambar bernama sama di folder yang sama/subfolder, atau cover hasil unduhan. */
-fun scanGames(ctx: Context, pf: Platform, folder: Uri): List<Game> {
+fun scanGames(ctx: Context, pf: Platform, folder: Uri, onProgress: (Int, Int) -> Unit = { _, _ -> }): List<Game> {
     val root = DocumentFile.fromTreeUri(ctx, folder) ?: return emptyList()
     val roms = ArrayList<DocumentFile>()
     val images = HashMap<String, String>()
@@ -174,6 +174,7 @@ fun scanGames(ctx: Context, pf: Platform, folder: Uri): List<Game> {
         if (depth > 6 || count > 8000) return
         for (f in dir.listFiles()) {
             count++
+            if (count % 20 == 0) onProgress(count, roms.size)
             val n = f.name ?: continue
             if (f.isDirectory) { walk(f, depth + 1); continue }
             val ext = n.substringAfterLast('.', "").lowercase()
@@ -183,6 +184,7 @@ fun scanGames(ctx: Context, pf: Platform, folder: Uri): List<Game> {
         }
     }
     walk(root, 0)
+    onProgress(count, roms.size)
     val dl = File(ctx.filesDir, "covers/${pf.id}")
     return roms.mapNotNull { f ->
         val n = f.name ?: return@mapNotNull null
