@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -24,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+val LocalWide = compositionLocalOf { false }
 
 @Composable
 fun rememberCover(src: String?): ImageBitmap? {
@@ -92,24 +95,28 @@ fun IconBtn(text: String, onClick: () -> Unit) {
 
 @Composable
 fun SearchField(value: String, hint: String, onChange: (String) -> Unit) {
-    TextField(
-        value = value, onValueChange = onChange, singleLine = true,
-        placeholder = { Text(hint, color = Dim) },
-        leadingIcon = { Text("🔍") },
-        trailingIcon = {
-            if (value.isNotEmpty()) Text(
-                "✕", color = Color.White,
-                modifier = Modifier.clickable { onChange("") }.padding(12.dp)
+    CompactSearch(value, hint, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), onChange)
+}
+
+@Composable
+fun CompactSearch(value: String, hint: String, modifier: Modifier, onChange: (String) -> Unit) {
+    Row(
+        modifier.height(40.dp).clip(RoundedCornerShape(12.dp)).background(Panel)
+            .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("🔍", fontSize = 13.sp)
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) Text(hint, color = Dim, fontSize = 13.sp, maxLines = 1)
+            BasicTextField(
+                value = value, onValueChange = onChange, singleLine = true,
+                textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
+                cursorBrush = SolidColor(Cyan), modifier = Modifier.fillMaxWidth()
             )
-        },
-        shape = RoundedCornerShape(16.dp),
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = Panel, unfocusedContainerColor = Panel,
-            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-            focusedTextColor = Color.White, unfocusedTextColor = Color.White, cursorColor = Cyan
-        ),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-    )
+        }
+        if (value.isNotEmpty()) Text("✕", color = Color.White, fontSize = 13.sp, modifier = Modifier.clickable { onChange("") }.padding(start = 8.dp))
+    }
 }
 
 @Composable
@@ -120,9 +127,9 @@ fun NeonChip(text: String, selected: Boolean, color: Color, onClick: () -> Unit)
             .background(if (selected) color.copy(alpha = 0.92f) else Panel)
             .border(1.dp, color.copy(alpha = if (selected) 1f else 0.4f), shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
-        Text(text, color = if (selected) Bg else Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+        Text(text, color = if (selected) Bg else Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
     }
 }
 
@@ -256,8 +263,8 @@ fun AppTile(a: AppItem, icon: ImageBitmap?, fav: Boolean, modifier: Modifier, on
 @Composable
 fun ItemCard(item: Item, vm: MainVm, onItem: (Item) -> Unit, onLong: (Item) -> Unit) {
     when (item) {
-        is Game -> GameCard(item, Platforms.byId[item.platform], item.key in vm.favs, Modifier.width(112.dp), { onItem(item) }, { onLong(item) })
-        is AppItem -> AppTile(item, vm.icons[item.pkg], item.key in vm.favs, Modifier.width(104.dp), { onItem(item) }, { onLong(item) })
+        is Game -> GameCard(item, Platforms.byId[item.platform], item.key in vm.favs, Modifier.width(if (LocalWide.current) 100.dp else 112.dp), { onItem(item) }, { onLong(item) })
+        is AppItem -> AppTile(item, vm.icons[item.pkg], item.key in vm.favs, Modifier.width(if (LocalWide.current) 92.dp else 104.dp), { onItem(item) }, { onLong(item) })
     }
 }
 
@@ -268,16 +275,16 @@ fun PlatformCard(pf: Platform, count: Int, emuIcon: ImageBitmap?, hasEmu: Boolea
     val c = Color(pf.color)
     val shape = RoundedCornerShape(20.dp)
     Box(
-        modifier.height(112.dp)
+        modifier.height(if (LocalWide.current) 88.dp else 112.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape)
             .background(Brush.linearGradient(listOf(c.copy(alpha = 0.8f), c.copy(alpha = 0.12f), Panel)))
             .border(1.dp, Brush.linearGradient(listOf(c, c.copy(alpha = 0.2f))), shape)
             .clickable(interactionSource = src, indication = null, onClick = onClick)
     ) {
-        Text(pf.emoji, fontSize = 58.sp, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).alpha(0.35f))
+        Text(pf.emoji, fontSize = if (LocalWide.current) 44.sp else 58.sp, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).alpha(0.35f))
         Column(Modifier.align(Alignment.CenterStart).padding(14.dp)) {
-            Text(pf.name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp, maxLines = 2, lineHeight = 18.sp)
+            Text(pf.name, color = Color.White, fontWeight = FontWeight.Black, fontSize = if (LocalWide.current) 14.sp else 16.sp, maxLines = 2, lineHeight = 18.sp)
             Spacer(Modifier.height(2.dp))
             Text("$count game", color = Color(0xCCFFFFFF), fontSize = 11.sp)
         }

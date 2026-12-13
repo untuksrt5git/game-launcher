@@ -13,14 +13,19 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
 fun App(vm: MainVm, pickFolder: () -> Unit) {
     val haptic = LocalHapticFeedback.current
+    val conf = LocalConfiguration.current
+    val wide = conf.screenWidthDp >= 600 && conf.screenWidthDp > conf.screenHeightDp
     var tab by rememberSaveable { mutableStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     var openPf by rememberSaveable { mutableStateOf<String?>(null) }
@@ -67,73 +72,175 @@ fun App(vm: MainVm, pickFolder: () -> Unit) {
     val onLong: (Item) -> Unit = {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress); vm.sfx.play(Sfx.TAP); menu = it
     }
-    val openPlatform: (String) -> Unit = { vm.sfx.play(Sfx.SELECT); tab = 1; openPf = it }
+    val openPlatform: (String) -> Unit = { vm.sfx.play(Sfx.SELECT); tab = 1; openPf = it; query = "" }
     val pickRoot = { vm.pickTarget = ROOT; pickFolder() }
 
-    Box(Modifier.fillMaxSize()) {
-        Backdrop()
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            Header(vm, pickRoot, tapFx)
-            if (!inPf) SearchField(query, "Cari game, platform, emulator…") { query = it }
-            if (!inPf && q.isEmpty()) {
-                val labels = listOf("🏠 Beranda", "🕹️ Platform", "🎮 Android", "⭐ Favorit", "🧰 Aplikasi")
-                LazyRow(
-                    modifier = Modifier.padding(vertical = 8.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    itemsIndexed(labels) { i, l ->
-                        NeonChip(l, tab == i, Cyan) { tapFx(); tab = i; if (i != 1) openPf = null }
+    val content: @Composable () -> Unit = {
+        if (vm.loading && vm.apps.isEmpty()) {
+            CenterMsg("⏳ Memindai game & emulator…")
+        } else if (q.isNotEmpty()) {
+            ItemsGrid(sGames, sApps, vm, "Tidak ada hasil.", onGame, onApp, onLong)
+        } else if (tab == 0) {
+            Home(vm, recents, pfs, androidGames, favItems, openPlatform, onItem, onLong, { tab = it }, pickRoot)
+        } else if (tab == 1) {
+            val pf = openPf?.let { Platforms.byId[it] }
+            if (pf != null) PlatformScreen(pf, vm, { openPf = null }, onGame, onLong, pickFolder)
+            else PlatformsTab(vm, pfs, openPlatform, pickRoot)
+        } else if (tab == 2) {
+            ItemsGrid(emptyList(), androidGames, vm, "Belum ada game Android.\nTekan lama aplikasi di tab Aplikasi lalu tandai sebagai Game.", onGame, onApp, onLong)
+        } else if (tab == 3) {
+            ItemsGrid(favGames, favApps, vm, "Belum ada favorit.\nTekan lama game untuk menambahkan ⭐", onGame, onApp, onLong)
+        } else {
+            ItemsGrid(emptyList(), otherApps, vm, "Tidak ada aplikasi.", onGame, onApp, onLong)
+        }
+    }
+
+    CompositionLocalProvider(LocalWide provides wide) {
+        Box(Modifier.fillMaxSize()) {
+            Backdrop()
+            if (wide) {
+                Row(Modifier.fillMaxSize().safeDrawingPadding()) {
+                    Rail(
+                        vm, pfs, tab, openPf,
+                        { tab = it; openPf = null; query = "" },
+                        { tab = 1; openPf = it; query = "" },
+                        pickRoot, tapFx
+                    )
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        if (!inPf) {
+                            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                CompactSearch(query, "Cari game, platform, emulator…", Modifier.weight(1f)) { query = it }
+                                if (q.isNotEmpty()) Text(
+                                    "  ${sGames.size + sApps.size} hasil", color = Dim, fontSize = 12.sp,
+                                    modifier = Modifier.padding(start = 8.dp)
+                                )
+                            }
+                        }
+                        Box(Modifier.weight(1f)) { content() }
                     }
                 }
-            } else if (q.isNotEmpty()) {
-                Text(
-                    "${sGames.size + sApps.size} hasil untuk \"$q\"", color = Dim, fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-            }
-            Box(Modifier.weight(1f)) {
-                if (vm.loading && vm.apps.isEmpty()) {
-                    CenterMsg("⏳ Memindai game & emulator…")
-                } else if (q.isNotEmpty()) {
-                    ItemsGrid(sGames, sApps, vm, "Tidak ada hasil.", onGame, onApp, onLong)
-                } else if (tab == 0) {
-                    Home(vm, recents, pfs, androidGames, favItems, openPlatform, onItem, onLong, { tab = it }, pickRoot)
-                } else if (tab == 1) {
-                    val pf = openPf?.let { Platforms.byId[it] }
-                    if (pf != null) PlatformScreen(pf, vm, { openPf = null }, onGame, onLong, pickFolder)
-                    else PlatformsTab(vm, pfs, openPlatform, pickRoot)
-                } else if (tab == 2) {
-                    ItemsGrid(emptyList(), androidGames, vm, "Belum ada game Android.\nTekan lama aplikasi di tab Aplikasi lalu tandai sebagai Game.", onGame, onApp, onLong)
-                } else if (tab == 3) {
-                    ItemsGrid(favGames, favApps, vm, "Belum ada favorit.\nTekan lama game untuk menambahkan ⭐", onGame, onApp, onLong)
-                } else {
-                    ItemsGrid(emptyList(), otherApps, vm, "Tidak ada aplikasi.", onGame, onApp, onLong)
+            } else {
+                Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                    Header(vm, pickRoot, tapFx)
+                    if (!inPf) SearchField(query, "Cari game, platform, emulator…") { query = it }
+                    if (!inPf && q.isEmpty()) {
+                        val labels = listOf("🏠 Beranda", "🕹️ Platform", "🎮 Android", "⭐ Favorit", "🧰 Aplikasi")
+                        LazyRow(
+                            modifier = Modifier.padding(vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            itemsIndexed(labels) { i, l ->
+                                NeonChip(l, tab == i, Cyan) { tapFx(); tab = i; if (i != 1) openPf = null }
+                            }
+                        }
+                    } else if (q.isNotEmpty()) {
+                        Text(
+                            "${sGames.size + sApps.size} hasil untuk \"$q\"", color = Dim, fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                        )
+                    }
+                    Box(Modifier.weight(1f)) { content() }
                 }
             }
+
+            vm.status?.let { s ->
+                Box(
+                    Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)
+                        .clip(RoundedCornerShape(50)).background(Panel)
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                ) { Text(s, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            }
+
+            vm.launching?.let { LaunchOverlay(it, vm) }
+
+            vm.banner?.let { b ->
+                Box(
+                    Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Brush.horizontalGradient(listOf(Purple, Magenta)))
+                        .clickable { vm.banner = null }
+                        .padding(horizontal = 20.dp, vertical = 10.dp)
+                ) { Text(b, color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 1.sp) }
+            }
+
+            menu?.let { MenuDialog(it, vm) { menu = null } }
         }
+    }
+}
 
-        vm.status?.let { s ->
-            Box(
-                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)
-                    .clip(RoundedCornerShape(50)).background(Panel)
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) { Text(s, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+/** Sidebar mode landscape: navigasi + daftar platform (seperti Daijisho). */
+@Composable
+fun Rail(
+    vm: MainVm, pfs: List<Platform>, tab: Int, openPf: String?,
+    onTab: (Int) -> Unit, onPf: (String) -> Unit, pickRoot: () -> Unit, tapFx: () -> Unit
+) {
+    val lvl = 1 + vm.total / 5
+    Column(Modifier.width(196.dp).fillMaxHeight().background(Color(0x990A0B14)).padding(top = 10.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp)) {
+            Text(
+                "GAMER LAUNCHER",
+                style = TextStyle(
+                    brush = Brush.horizontalGradient(listOf(Cyan, Magenta)),
+                    fontSize = 15.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp
+                )
+            )
+            Text("LV $lvl  •  ${vm.total}x main", color = Dim, fontSize = 10.sp)
+            LinearProgressIndicator(
+                progress = { (vm.total % 5) / 5f },
+                modifier = Modifier.fillMaxWidth().padding(top = 5.dp).height(4.dp).clip(RoundedCornerShape(50)),
+                color = Lime, trackColor = Color(0x22FFFFFF)
+            )
         }
-
-        vm.launching?.let { LaunchOverlay(it, vm) }
-
-        vm.banner?.let { b ->
-            Box(
-                Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Brush.horizontalGradient(listOf(Purple, Magenta)))
-                    .clickable { vm.banner = null }
-                    .padding(horizontal = 20.dp, vertical = 10.dp)
-            ) { Text(b, color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 1.sp) }
+        LazyColumn(
+            Modifier.weight(1f).padding(top = 8.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            item { RailItem("🏠", "Beranda", tab == 0, null) { tapFx(); onTab(0) } }
+            item { RailLabel("PLATFORM") { tapFx(); onTab(1) } }
+            items(pfs, key = { it.id }) { pf ->
+                RailItem(pf.emoji, pf.name, tab == 1 && openPf == pf.id, (vm.games[pf.id]?.size ?: 0).toString()) {
+                    tapFx(); onPf(pf.id)
+                }
+            }
+            item { RailLabel("LAINNYA", null) }
+            item { RailItem("🎮", "Game Android", tab == 2, null) { tapFx(); onTab(2) } }
+            item { RailItem("⭐", "Favorit", tab == 3, null) { tapFx(); onTab(3) } }
+            item { RailItem("🧰", "Aplikasi", tab == 4, null) { tapFx(); onTab(4) } }
         }
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) {
+            IconBtn("📁") { tapFx(); pickRoot() }
+            IconBtn(if (vm.soundOn) "🔊" else "🔇") { vm.toggleSound() }
+        }
+    }
+}
 
-        menu?.let { MenuDialog(it, vm) { menu = null } }
+@Composable
+private fun RailLabel(text: String, onClick: (() -> Unit)? = null) {
+    Text(
+        text, color = Dim, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp,
+        modifier = Modifier.fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(start = 10.dp, top = 12.dp, bottom = 4.dp)
+    )
+}
+
+@Composable
+private fun RailItem(emoji: String, label: String, selected: Boolean, count: String?, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+            .background(if (selected) Cyan.copy(alpha = 0.16f) else Color.Transparent)
+            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(emoji, fontSize = 14.sp)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            label, Modifier.weight(1f), color = if (selected) Cyan else Color.White, fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+        if (count != null) Text(count, color = Dim, fontSize = 11.sp)
     }
 }
 
@@ -158,7 +265,7 @@ fun Home(
             Shelf("🕹️ PLATFORM", { goTab(1) }) {
                 items(pfs, key = { it.id }) { pf ->
                     val em = vm.emuFor(pf.id)
-                    PlatformCard(pf, vm.games[pf.id]?.size ?: 0, em?.second?.let { vm.icons[it] }, em != null, Modifier.width(150.dp)) {
+                    PlatformCard(pf, vm.games[pf.id]?.size ?: 0, em?.second?.let { vm.icons[it] }, em != null, Modifier.width(if (LocalWide.current) 136.dp else 150.dp)) {
                         openPlatform(pf.id)
                     }
                 }
@@ -213,7 +320,7 @@ fun ItemsGrid(
 ) {
     if (games.isEmpty() && apps.isEmpty()) { CenterMsg(empty); return }
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(104.dp),
+        columns = GridCells.Adaptive(if (LocalWide.current) 92.dp else 104.dp),
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -241,6 +348,7 @@ fun PlatformScreen(
     var q by rememberSaveable(pf.id) { mutableStateOf("") }
     var mode by rememberSaveable(pf.id) { mutableStateOf(0) }
     var showCfg by remember { mutableStateOf(false) }
+    val wide = LocalWide.current
     val all = vm.games[pf.id] ?: emptyList()
     val em = vm.emuFor(pf.id)
     val list = remember(all, q, mode, vm.favs, vm.recentKeys) {
@@ -252,29 +360,45 @@ fun PlatformScreen(
         }
     }
     val c = Color(pf.color)
+    val sub = "${all.size} game  •  " + (em?.first?.name ?: "⚠ belum ada emulator")
+    val subColor = if (em == null) Color(0xFFFFD54F) else c
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn("←") { vm.sfx.play(Sfx.TAP); onBack() }
-            Column(Modifier.weight(1f)) {
-                Text("${pf.emoji}  ${pf.name}", color = Color.White, fontWeight = FontWeight.Black, fontSize = 20.sp)
-                Text(
-                    "${all.size} game  •  " + (em?.first?.name ?: "⚠ belum ada emulator"),
-                    color = if (em == null) Color(0xFFFFD54F) else c, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable { showCfg = true }
-                )
+        if (wide) {
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column {
+                    Text("${pf.emoji}  ${pf.name}", color = Color.White, fontWeight = FontWeight.Black, fontSize = 17.sp, maxLines = 1)
+                    Text(sub, color = subColor, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.clickable { showCfg = true })
+                }
+                CompactSearch(q, "Cari di ${pf.name}…", Modifier.weight(1f)) { q = it }
+                NeonChip("Semua", mode == 0, c) { mode = 0 }
+                NeonChip("⭐ Favorit", mode == 1, c) { mode = 1 }
+                NeonChip("🕘 Terakhir", mode == 2, c) { mode = 2 }
+                IconBtn("⚙️") { vm.sfx.play(Sfx.TAP); showCfg = true }
             }
-            IconBtn("⚙️") { vm.sfx.play(Sfx.TAP); showCfg = true }
-        }
-        SearchField(q, "Cari di ${pf.name}…") { q = it }
-        LazyRow(
-            modifier = Modifier.padding(vertical = 6.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            item { NeonChip("Semua", mode == 0, c) { mode = 0 } }
-            item { NeonChip("⭐ Favorit", mode == 1, c) { mode = 1 } }
-            item { NeonChip("🕘 Terakhir", mode == 2, c) { mode = 2 } }
+        } else {
+            Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconBtn("←") { vm.sfx.play(Sfx.TAP); onBack() }
+                Column(Modifier.weight(1f)) {
+                    Text("${pf.emoji}  ${pf.name}", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp)
+                    Text(sub, color = subColor, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { showCfg = true })
+                }
+                IconBtn("⚙️") { vm.sfx.play(Sfx.TAP); showCfg = true }
+            }
+            SearchField(q, "Cari di ${pf.name}…") { q = it }
+            LazyRow(
+                modifier = Modifier.padding(vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item { NeonChip("Semua", mode == 0, c) { mode = 0 } }
+                item { NeonChip("⭐ Favorit", mode == 1, c) { mode = 1 } }
+                item { NeonChip("🕘 Terakhir", mode == 2, c) { mode = 2 } }
+            }
         }
         Box(Modifier.weight(1f)) {
             if (all.isEmpty()) {
@@ -289,8 +413,8 @@ fun PlatformScreen(
                 CenterMsg("Tidak ada game yang cocok.")
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(108.dp),
-                    contentPadding = PaddingValues(16.dp),
+                    columns = GridCells.Adaptive(if (wide) 96.dp else 108.dp),
+                    contentPadding = PaddingValues(if (wide) 12.dp else 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
